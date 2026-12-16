@@ -10,16 +10,18 @@ def extract_version(path: Path | str = "package.json") -> str:
 
 
 def ensure_tag_not_present(tag: str, remote: str) -> None:
-    try:
-        _ = subprocess.run(  # noqa: S603 # trusted input — our own arguments
-            ["git", "ls-remote", "--exit-code", "--tags", remote, f"refs/tags/{tag}"],  # noqa: S607 # git must be in PATH
-            check=True,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        )
-        raise Exception(f"Error: tag '{tag}' exists on remote '{remote}'")  # noqa: TRY002,TRY003 # not worth a custom exception
-    except subprocess.CalledProcessError:
-        return
+    no_matching_refs_return_code = 2
+    result = subprocess.run(  # noqa: S603 # trusted input — our own arguments
+        ["git", "ls-remote", "--exit-code", "--tags", remote, f"refs/tags/{tag}"],  # noqa: S607 # git must be in PATH
+        stdout=subprocess.DEVNULL,
+        check=False,
+    )
+    if result.returncode == 0:
+        raise Exception(f"Error: tag '{tag}' exists on remote '{remote}'")  # noqa: TRY002 # not worth a custom exception
+    if (
+        result.returncode != no_matching_refs_return_code
+    ):  # anything else is a real error (bad remote, auth failure, network)
+        raise Exception(f"git ls-remote exited with code {result.returncode} (remote={remote!r})")  # noqa: TRY002 # not worth a custom exception
 
 
 def main() -> None:
